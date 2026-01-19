@@ -334,11 +334,23 @@ class SimpleRAG:
             
             # Execute tools if needed and add results to context
             tool_results_text = ""
-            if self.use_tools and self.tool_manager.needs_tools(question):
-                tool_results = self.tool_manager.execute_tools(question)
-                tool_results_text = self.tool_manager.format_tool_results(tool_results)
-                if tool_results_text:
-                    context_parts.append(f"\n\nEXTERNAL TOOLS RESULTS:{tool_results_text}")
+            if self.use_tools:
+                # Get routing info if available for better tool selection
+                routing_info = None
+                if self.use_query_routing:
+                    routing_info = self.query_router.route_query(retrieval_query, chat_history)
+                    query_classification = routing_info.get("classification") if routing_info else None
+                else:
+                    query_classification = None
+                
+                if self.tool_manager.needs_tools(question, query_classification):
+                    tool_results = self.tool_manager.execute_tools(
+                        question,
+                        query_classification=query_classification
+                    )
+                    tool_results_text = self.tool_manager.format_tool_results(tool_results)
+                    if tool_results_text:
+                        context_parts.append(f"\n\nEXTERNAL TOOLS RESULTS:{tool_results_text}")
             
             result = {
                 "context": "\n".join(context_parts),
@@ -425,8 +437,13 @@ class SimpleRAG:
         
         # Execute tools if needed (for result tracking)
         tool_execution_results = None
-        if self.use_tools and self.tool_manager.needs_tools(question):
-            tool_execution_results = self.tool_manager.execute_tools(question)
+        if self.use_tools:
+            query_classification = routing_info.get("classification") if routing_info else None
+            if self.tool_manager.needs_tools(question, query_classification):
+                tool_execution_results = self.tool_manager.execute_tools(
+                    question,
+                    query_classification=query_classification
+                )
         
         # Build result dictionary
         result = {

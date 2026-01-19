@@ -180,6 +180,65 @@ class ToolManager:
         # Fallback to LLM if no clear keyword matches
         return self._llm_select_tools(query)
     
+    def _router_aware_select_tools(self, query: str, query_classification: Optional[Dict[str, Any]] = None) -> List[BaseTool]:
+        """
+        Router-aware tool selection: uses query classification to intelligently select tools.
+        
+        This is the recommended method as it combines:
+        1. Query routing classification (query type, complexity)
+        2. Keyword detection for obvious cases
+        3. LLM selection for ambiguous cases
+        
+        Args:
+            query: User query
+            query_classification: Query classification from QueryRouter
+            
+        Returns:
+            List of selected tools
+        """
+        # If we have classification, use it to guide tool selection
+        if query_classification:
+            query_type = query_classification.get("query_type", "")
+            complexity = query_classification.get("complexity", "")
+            requires_multi_hop = query_classification.get("requires_multi_hop", False)
+            
+            # Rule-based tool selection based on classification
+            selected_tools = []
+            
+            # Check for calculator needs
+            calc_tool = self.registry.get_tool("calculator")
+            if calc_tool:
+                # Math-related queries or queries with numbers and operators
+                if any(op in query.lower() for op in ["calculate", "compute", "math", "+", "-", "*", "/", "plus", "times", "divided"]):
+                    selected_tools.append(calc_tool)
+                # Complex analytical queries might need calculations
+                elif query_type == "analytical" and any(char.isdigit() for char in query):
+                    selected_tools.append(calc_tool)
+            
+            # Check for web search needs
+            web_tool = self.registry.get_tool("web_search")
+            if web_tool:
+                # Queries asking for current/recent information
+                current_keywords = ["current", "latest", "recent", "news", "today", "now", "up-to-date"]
+                if any(kw in query.lower() for kw in current_keywords):
+                    selected_tools.append(web_tool)
+                # Multi-hop queries might need external information
+                elif requires_multi_hop and query_type in ["analytical", "multi_hop"]:
+                    selected_tools.append(web_tool)
+                # Complex queries without clear document context
+                elif complexity == "complex" and query_type == "analytical":
+                    # Use LLM to decide if web search is needed
+                    llm_tools = self._llm_select_tools(query)
+                    if web_tool in llm_tools:
+                        selected_tools.append(web_tool)
+            
+            # If classification-based selection found tools, return them
+            if selected_tools:
+                return selected_tools
+        
+        # Fallback to hybrid selection if no classification or no tools found
+        return self._hybrid_select_tools(query, query_classification)
+    
     def _llm_select_tools(self, query: str) -> List[BaseTool]:
         """
         Use LLM to select appropriate tools.
@@ -229,13 +288,19 @@ Example: ["calculator"] or ["web_search"] or ["calculator", "web_search"] or []"
             print(f"Warning: LLM tool selection failed: {e}. Using keyword-based selection.")
             return self.registry.select_tools(query)
     
-    def execute_tools(self, query: str, selected_tools: Optional[List[BaseTool]] = None) -> Dict[str, Any]:
+    def execute_tools(
+        self,
+        query: str,
+        selected_tools: Optional[List[BaseTool]] = None,
+        query_classification: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
         """
         Execute selected tools for a query.
         
         Args:
             query: User query
             selected_tools: List of tools to execute (if None, will select automatically)
+            query_classification: Optional query classification for better tool selection
             
         Returns:
             Dictionary with tool execution results
@@ -247,7 +312,7 @@ Example: ["calculator"] or ["web_search"] or ["calculator", "web_search"] or []"
             }
         
         if selected_tools is None:
-            selected_tools = self.select_tools(query, query_classification=None)
+            selected_tools = self.select_tools(query, query_classification=query_classification)
         
         results = {}
         tools_used = []
