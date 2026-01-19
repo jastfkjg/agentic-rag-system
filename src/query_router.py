@@ -56,8 +56,8 @@ class QueryRouter:
                 "use_hybrid": True
             }
         
-        classification_prompt = ChatPromptTemplate.from_messages([
-            ("system", """You are a query classification assistant. Analyze the user's query and classify it.
+        # Use a format string approach to avoid template variable conflicts
+        system_prompt = """You are a query classification assistant. Analyze the user's query and classify it.
 
 Query Types:
 - factual: Simple factual questions (e.g., "What is X?", "When did Y happen?")
@@ -71,25 +71,34 @@ Complexity Levels:
 - medium: Questions requiring some reasoning or context
 - complex: Questions requiring deep analysis or multiple steps
 
-Respond in JSON format:
-{
-    "query_type": "factual|analytical|creative|multi_hop|definition",
-    "complexity": "simple|medium|complex",
-    "requires_multi_hop": true/false,
-    "recommended_k": number of documents to retrieve (3-10),
-    "use_hybrid": true/false (whether hybrid search would help)
-}"""),
+Respond ONLY with valid JSON, no other text. Use this exact format:
+{{"query_type": "factual", "complexity": "simple", "requires_multi_hop": false, "recommended_k": 3, "use_hybrid": true}}"""
+
+        classification_prompt = ChatPromptTemplate.from_messages([
+            ("system", system_prompt),
             ("human", "Query: {query}")
         ])
         
         try:
             result = (classification_prompt | self.llm | StrOutputParser()).invoke({"query": query})
             
+            # Clean the result - remove markdown code blocks if present
+            result = result.strip()
+            if result.startswith("```json"):
+                result = result[7:]  # Remove ```json
+            elif result.startswith("```"):
+                result = result[3:]  # Remove ```
+            if result.endswith("```"):
+                result = result[:-3]  # Remove closing ```
+            result = result.strip()
+            
             # Extract JSON from response
-            json_match = re.search(r'\{.*\}', result, re.DOTALL)
+            json_match = re.search(r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}', result, re.DOTALL)
             if json_match:
-                classification = json.loads(json_match.group())
+                json_str = json_match.group()
+                classification = json.loads(json_str)
             else:
+                # Try to parse the entire result as JSON
                 classification = json.loads(result)
             
             # Validate and set defaults

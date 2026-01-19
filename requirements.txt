@@ -10,3 +10,4 @@ sentence-transformers>=2.2.0
 rank-bm25>=0.2.2
 tavily-python>=0.3.0
 duckduckgo-search>=3.9.0
+streamlit>=1.28.0

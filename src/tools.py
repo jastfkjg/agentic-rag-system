@@ -167,7 +167,7 @@ class WebSearchTool(BaseTool):
         """Initialize the search client based on provider."""
         if self.provider == "tavily":
             try:
-                from tavily_python import TavilyClient
+                from tavily import TavilyClient
                 self.search_client = TavilyClient(api_key=self.api_key or os.getenv("TAVILY_API_KEY"))
             except ImportError:
                 print("Warning: tavily-python not installed. Web search will use DuckDuckGo fallback.")

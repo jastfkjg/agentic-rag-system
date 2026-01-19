@@ -357,9 +357,9 @@ class SimpleRAG:
                 "input": question
             }
             
-            # Add chat history if memory is enabled
-            if self.memory_manager.use_memory and chat_history:
-                result["chat_history"] = chat_history
+            # Add chat history if memory is enabled (always provide it, even if empty)
+            if self.memory_manager.use_memory:
+                result["chat_history"] = chat_history if chat_history else []
             
             return result
         
@@ -400,10 +400,11 @@ class SimpleRAG:
             retrieval_query = rewritten_query
         
         # Prepare input for chain
-        if chat_history:
+        # Always include chat_history if memory is enabled (even if empty)
+        if self.memory_manager.use_memory:
             input_dict = {
                 "input": question,
-                "chat_history": chat_history
+                "chat_history": chat_history if chat_history else []
             }
         else:
             input_dict = {"input": question}

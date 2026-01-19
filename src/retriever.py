@@ -6,6 +6,7 @@ Handles document retrieval including hybrid search, BM25, and re-ranking.
 from typing import List, Optional
 from langchain_core.documents import Document
 import re
+import numpy as np
 
 # Try to import BM25 for keyword search
 try:
@@ -144,13 +145,26 @@ class HybridRetriever:
         bm25_scores = self.bm25_index.get_scores(query_tokens)
         
         # Get top k BM25 results
-        top_bm25_indices = sorted(
-            range(len(bm25_scores)),
-            key=lambda i: bm25_scores[i],
-            reverse=True
-        )[:k * 2]  # Get more candidates for merging
-        
-        bm25_docs = [self.document_chunks[i] for i in top_bm25_indices if bm25_scores[i] > 0]
+        # Ensure we work with numpy arrays properly
+        if isinstance(bm25_scores, np.ndarray):
+            top_bm25_indices = sorted(
+                range(len(bm25_scores)),
+                key=lambda i: float(bm25_scores[i]),
+                reverse=True
+            )[:k * 2]  # Get more candidates for merging
+            # Filter with explicit scalar conversion
+            bm25_docs = [
+                self.document_chunks[i] 
+                for i in top_bm25_indices 
+                if float(bm25_scores[i]) > 0
+            ]
+        else:
+            top_bm25_indices = sorted(
+                range(len(bm25_scores)),
+                key=lambda i: bm25_scores[i],
+                reverse=True
+            )[:k * 2]  # Get more candidates for merging
+            bm25_docs = [self.document_chunks[i] for i in top_bm25_indices if bm25_scores[i] > 0]
         
         # Combine and deduplicate results
         # Create a map of document content to document for deduplication
@@ -166,13 +180,26 @@ class HybridRetriever:
             vector_scores[content_key] = (len(vector_docs) - i) / len(vector_docs) if vector_docs else 0
         
         # Add BM25 results
+        # Calculate max_bm25 once outside the loop to avoid numpy boolean ambiguity
+        if len(bm25_scores) > 0:
+            if isinstance(bm25_scores, np.ndarray):
+                max_bm25 = float(np.max(bm25_scores))
+            else:
+                max_bm25 = float(max(bm25_scores))
+        else:
+            max_bm25 = 1.0
+        
         for i, doc in enumerate(bm25_docs):
             content_key = doc.page_content[:100]
             if content_key not in doc_map:
                 doc_map[content_key] = doc
             # Normalize BM25 score
-            max_bm25 = max(bm25_scores) if bm25_scores else 1
-            bm25_scores_map[content_key] = bm25_scores[top_bm25_indices[i]] / max_bm25 if max_bm25 > 0 else 0
+            score_idx = top_bm25_indices[i]
+            if isinstance(bm25_scores, np.ndarray):
+                score_value = float(bm25_scores[score_idx])
+            else:
+                score_value = float(bm25_scores[score_idx])
+            bm25_scores_map[content_key] = score_value / max_bm25 if max_bm25 > 0 else 0
         
         # Combine scores with alpha weighting
         combined_scores = {}
