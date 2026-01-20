@@ -79,8 +79,8 @@ def initialize_rag_system() -> SimpleRAG:
         memory_type=st.session_state.get('memory_type', 'buffer'),
         use_hybrid_search=st.session_state.get('use_hybrid_search', True),
         hybrid_search_alpha=st.session_state.get('hybrid_search_alpha', 0.5),
-        use_query_rewriting=st.session_state.get('use_query_rewriting', True),
-        use_answer_validation=st.session_state.get('use_answer_validation', True),
+        use_query_rewriting=st.session_state.get('use_query_rewriting', False),  # Disabled by default for speed
+        use_answer_validation=st.session_state.get('use_answer_validation', False),  # Disabled by default (can be slow)
         use_query_routing=st.session_state.get('use_query_routing', True),
         use_tools=st.session_state.get('use_tools', True),
         enable_calculator=st.session_state.get('enable_calculator', True),
@@ -193,8 +193,8 @@ def main():
             hybrid_alpha = st.slider("Hybrid Alpha", 0.0, 1.0, 0.5, 0.1, key='hybrid_search_alpha')
             st.caption("0.0 = BM25 only, 1.0 = Vector only, 0.5 = Balanced")
         
-        use_query_rewriting = st.checkbox("Query Rewriting", value=True, key='use_query_rewriting')
-        use_answer_validation = st.checkbox("Answer Validation", value=True, key='use_answer_validation')
+        use_query_rewriting = st.checkbox("Query Rewriting", value=False, key='use_query_rewriting', help="Adds ~1-2s per query")
+        use_answer_validation = st.checkbox("Answer Validation", value=False, key='use_answer_validation', help="Adds ~1-3s per query (can be slow)")
         use_query_routing = st.checkbox("Query Routing", value=True, key='use_query_routing')
         
         st.divider()
@@ -306,6 +306,37 @@ def main():
                                 st.warning("No supported documents found in the directory.")
                         except Exception as e:
                             st.error(f"Error loading documents: {str(e)}")
+            
+            st.divider()
+            
+            st.subheader("Load from ChromaDB")
+            chroma_db_dir = st.text_input("ChromaDB Directory", "./chroma_db", key="chroma_db_dir")
+            
+            if st.button("💾 Load from ChromaDB", use_container_width=True):
+                if not st.session_state.rag_system:
+                    st.warning("Please initialize the RAG system first!")
+                elif not os.path.exists(chroma_db_dir):
+                    st.error(f"ChromaDB directory '{chroma_db_dir}' does not exist!")
+                else:
+                    with st.spinner("Loading from ChromaDB..."):
+                        try:
+                            success = st.session_state.rag_system.load_from_chromadb(chroma_db_dir)
+                            if success:
+                                st.session_state.documents_loaded = True
+                                # Try to get document count
+                                try:
+                                    if st.session_state.rag_system.vectorstore:
+                                        all_docs = st.session_state.rag_system.vectorstore.get()
+                                        doc_count = len(all_docs.get('documents', [])) if all_docs else 0
+                                        st.success(f"Successfully loaded ChromaDB with {doc_count} document chunks!")
+                                    else:
+                                        st.success("Successfully loaded ChromaDB!")
+                                except:
+                                    st.success("Successfully loaded ChromaDB!")
+                            else:
+                                st.error("Failed to load from ChromaDB. Check if the database exists and is valid.")
+                        except Exception as e:
+                            st.error(f"Error loading from ChromaDB: {str(e)}")
         
         # Display loaded documents
         if st.session_state.document_list:

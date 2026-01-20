@@ -20,8 +20,8 @@ def main():
         memory_type="buffer",  # Use buffer memory (stores full conversation)
         use_hybrid_search=True,  # Enable hybrid search (vector + BM25)
         hybrid_search_alpha=0.5,  # 0.5 = balanced, 1.0 = only vector, 0.0 = only BM25
-        use_query_rewriting=True,  # Enable query rewriting for better retrieval
-        use_answer_validation=True,  # Enable answer validation against sources
+        use_query_rewriting=False,  # Disabled by default - adds ~1-2s per query
+        use_answer_validation=False,  # Disabled by default - adds ~1-3s per query (can be very slow)
         use_query_routing=True,  # Enable query routing for adaptive retrieval
         use_tools=True,  # Enable external tools (calculator, web search)
         enable_calculator=True,  # Enable calculator tool
