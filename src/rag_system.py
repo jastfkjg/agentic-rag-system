@@ -249,7 +249,19 @@ class SimpleRAG:
                 
                 # Try to extract page number if available
                 if "page" not in doc.metadata and file_ext == '.pdf':
-                    doc.metadata["page"] = doc.metadata.get("page_number", "Unknown")
+                    page_num = doc.metadata.get("page_number")
+                    if page_num is not None:
+                        doc.metadata["page"] = str(int(page_num)) if isinstance(page_num, (int, float)) else str(page_num)
+                    else:
+                        doc.metadata["page"] = "N/A"
+                
+                # Ensure all metadata fields are set for proper citation
+                if not doc.metadata.get("file_name"):
+                    doc.metadata["file_name"] = os.path.basename(file_path)
+                if not doc.metadata.get("file_path"):
+                    doc.metadata["file_path"] = file_path
+                if not doc.metadata.get("source"):
+                    doc.metadata["source"] = file_path
             
             documents.extend(docs)
         
