@@ -133,7 +133,7 @@ class SimpleRAG:
         
         # Initialize embeddings
         if self.provider == "deepseek":
-            # deepseek doesn't support embedding models, so we use Ollama
+            # deepseek doesn't support embedding models, so we use Ollama (https://docs.ollama.com/quickstart)
             self.embeddings = OllamaEmbeddings(model="llama3.2:1b")
         else:
             self.embeddings = OpenAIEmbeddings(
@@ -191,6 +191,7 @@ class SimpleRAG:
         # Temporary storage for chain results (since StrOutputParser converts to string)
         self._last_retrieved_docs = []
         self._last_routing_info = None
+        self._last_tool_results = None
         
         # Try to load from existing ChromaDB if persist_directory is set
         if self.persist_directory and os.path.exists(self.persist_directory):
@@ -561,26 +562,28 @@ class SimpleRAG:
             
             # Execute tools if needed and add results to context
             tool_results_text = ""
+            tool_execution_results = None
             if self.use_tools:
                 # Use pre-computed routing info instead of calling again
                 query_classification = routing_info.get("classification") if routing_info else None
                 
                 if self.tool_manager.needs_tools(question, query_classification):
                     start_time = time.time()
-                    tool_results = self.tool_manager.execute_tools(
+                    tool_execution_results = self.tool_manager.execute_tools(
                         question,
                         query_classification=query_classification
                     )
                     if self.enable_profiling:
                         self._last_query_timings["tool_execution"] = time.time() - start_time
-                    tool_results_text = self.tool_manager.format_tool_results(tool_results)
+                    tool_results_text = self.tool_manager.format_tool_results(tool_execution_results)
                     if tool_results_text:
                         context_parts.append(f"\n\nEXTERNAL TOOLS RESULTS:{tool_results_text}")
             
-            # Store retrieved docs and routing info in instance for later retrieval
+            # Store retrieved docs, routing info, and tool results in instance for later retrieval
             # (since StrOutputParser will convert result to string)
             self._last_retrieved_docs = docs
             self._last_routing_info = routing_info
+            self._last_tool_results = tool_execution_results
             
             result = {
                 "context": "\n".join(context_parts),
@@ -707,11 +710,8 @@ class SimpleRAG:
             if self.enable_profiling:
                 self._last_query_timings["answer_validation"] = time.time() - start_time
         
-        # Tools are already executed in chain, just get results if needed
-        tool_execution_results = None
-        if self.use_tools:
-            query_classification = routing_info.get("classification") if routing_info else None
-            # Tools already executed in chain, just track if needed
+        # Get tool execution results from chain (stored in self._last_tool_results)
+        tool_execution_results = self._last_tool_results
         
         # Build result dictionary
         result = {
